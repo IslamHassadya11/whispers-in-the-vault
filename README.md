@@ -11,7 +11,7 @@ them or call a meeting, check the camera tapes, question each other, and vote ou
 whoever they think is the cop.
 
 This is **Version 2**. Version 1 (tasks only, one cop, arrests and the alarm) is kept
-as the git tag `v1.0`.
+in the `v1` branch.
 
 ![Home screen](docs/home.png)
 
