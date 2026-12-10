@@ -15,6 +15,13 @@ public sealed record RoomArea(string Name, int X, int Y, int Width, int Height);
 
 public sealed record TaskSpot(string Id, string Name, string Room, Vec2 Position, double Seconds);
 
+/// <summary>A doorway the cop can slam shut. The rectangle is in tiles.</summary>
+public sealed record Door(string Name, int X, int Y, int Width, int Height)
+{
+    public Vec2 Center => new(X + Width / 2.0, Y + Height / 2.0);
+    public bool Contains(Vec2 p) => p.X >= X && p.X < X + Width && p.Y >= Y && p.Y < Y + Height;
+}
+
 /// <summary>
 /// The bank building: a grid of wall and floor tiles, the named rooms, the
 /// places where tasks are done, and the shared spots (alarm panel, meeting table).
@@ -25,12 +32,21 @@ public sealed class GameMap
     public const int Height = 26;
 
     private readonly bool[,] _floor = new bool[Width, Height];
+    private readonly HashSet<(int, int)> _blocked = new();
 
     public IReadOnlyList<RoomArea> Rooms { get; }
     public IReadOnlyList<TaskSpot> Tasks { get; }
     public Vec2 Spawn { get; } = new(20, 13);
     public Vec2 AlarmPanel { get; } = new(14.5, 11.5);
     public Vec2 MeetingTable { get; } = new(20, 13);
+    public Vec2 GoldPile { get; } = new(34.5, 4.7);
+    public Vec2 VanDrop { get; } = new(33, 22.4);
+    public Vec2[] VaultConsoles { get; } = { new(31.2, 2.1), new(34.8, 2.1) };
+    public Vec2 CctvConsole { get; } = new(6.5, 2.8);
+    public Vec2 DoorLogConsole { get; } = new(10.3, 2.6);
+    public Vec2 Stash { get; } = new(24.6, 23.7);
+    public IReadOnlyList<Door> Doors { get; }
+    public RoomArea Garage => Rooms.First(r => r.Name == "Garage");
 
     public GameMap()
     {
@@ -57,6 +73,12 @@ public sealed class GameMap
         }
         Carve(19, 10, 2, 1);   // lobby north door
         Carve(19, 15, 2, 1);   // lobby south door
+        Doors = new List<Door>
+        {
+            new("Security door", 5, 7, 2, 1), new("Office door", 19, 7, 2, 1), new("Vault door", 32, 7, 2, 1),
+            new("Server Room door", 5, 18, 2, 1), new("Locker Room door", 19, 18, 2, 1), new("Garage door", 32, 18, 2, 1),
+            new("Lobby north door", 19, 10, 2, 1), new("Lobby south door", 19, 15, 2, 1),
+        };
 
         Tasks = new List<TaskSpot>
         {
@@ -82,7 +104,18 @@ public sealed class GameMap
                 _floor[i, j] = true;
     }
 
-    public bool IsFloor(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _floor[x, y];
+    public bool IsFloor(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && _floor[x, y] && !_blocked.Contains((x, y));
+
+    /// <summary>Shuts or opens a door: its tiles stop being walkable while it is locked.</summary>
+    public void SetLocked(Door door, bool locked)
+    {
+        for (int x = door.X; x < door.X + door.Width; x++)
+            for (int y = door.Y; y < door.Y + door.Height; y++)
+                if (locked) _blocked.Add((x, y));
+                else _blocked.Remove((x, y));
+    }
+
+    public Door? DoorAt(Vec2 p) => Doors.FirstOrDefault(d => d.Contains(p));
 
     public string RoomAt(Vec2 p) =>
         Rooms.FirstOrDefault(r => p.X >= r.X && p.X < r.X + r.Width && p.Y >= r.Y && p.Y < r.Y + r.Height)?.Name

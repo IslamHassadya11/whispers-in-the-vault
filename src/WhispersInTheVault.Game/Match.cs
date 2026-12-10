@@ -10,17 +10,30 @@ public readonly record struct CommandResult(bool Ok, string? Error = null)
 
 public sealed record ChatMessage(int PlayerId, string Text);
 
+/// <summary>An answer to the meeting's interrogation question, and what the cameras say about it.</summary>
+public sealed class Alibi
+{
+    public required string TrueRoom { get; init; }
+    public string? Answer { get; set; }
+    public string? Check { get; set; }  // "confirmed", "contradicted", "wiped" or null (not checked)
+}
+
 public sealed class Meeting
 {
     public required int CallerId { get; init; }
-    public int? VictimId { get; init; }  // set when a caught robber was reported
+    public int? VictimId { get; init; }  // set when cuffs were reported
+    public string? CrimeRoom { get; init; }
     public double TimeLeft { get; set; } = Rules.MeetingSeconds;
     public List<ChatMessage> Chat { get; } = new();
+    public Dictionary<int, Alibi> Alibis { get; } = new();
+    public List<string> Rumors { get; } = new();
+    public HashSet<int> RumorSent { get; } = new();
 }
 
 public sealed record VoteResult(int? EjectedId, bool EjectedWasCop, IReadOnlyDictionary<int, int> Tally, int Skips);
 
-public sealed record Outcome(Role Winner, string Reason);
+/// <summary>Who won. For robbers in Rival Crews, Team says which crew (null: every robber).</summary>
+public sealed record Outcome(Role Winner, string Reason, int? Team = null);
 
 /// <summary>
 /// One game room: the players, the rules and the state machine
@@ -28,19 +41,23 @@ public sealed record Outcome(Role Winner, string Reason);
 ///
 /// Everything happens in Tick(dt) and in the command methods; there is no
 /// clock or randomness inside except the seeded Random, so a game can be
-/// replayed exactly and tested without a server.
+/// replayed exactly and tested without a server. The rules are split over
+/// several files: Heist (tasks, vault, gold, getaway), Police (the cop's
+/// abilities) and Evidence (cameras, fingerprints, interrogation, rumors).
 /// </summary>
-public sealed class Match
+public sealed partial class Match
 {
     private readonly Random _rng;
     private readonly Dictionary<int, BotBrain> _brains = new();
     private int _nextId = 1;
+    private int _inboxSeq;
     private double _resultTimer;
 
     public GameMap Map { get; } = new();
     public List<Player> Players { get; } = new();
     public Phase Phase { get; private set; } = Phase.Lobby;
     public int? HostId { get; private set; }
+    public bool RivalCrews { get; private set; }
     public double? AlarmLeft { get; private set; }
     public double AlarmFix { get; private set; }
     public List<CaughtMarker> Markers { get; } = new();
@@ -55,21 +72,20 @@ public sealed class Match
     public Player? Find(int id) => Players.FirstOrDefault(p => p.Id == id);
     public IEnumerable<Player> Robbers => Players.Where(p => p.Role == Role.Robber);
     public IEnumerable<Player> Cops => Players.Where(p => p.Role == Role.Cop);
-
-    /// <summary>Share of the robbers' tasks that are finished, from 0 to 1.</summary>
-    public double TaskProgress
-    {
-        get
-        {
-            var tasks = Robbers.SelectMany(p => p.Tasks).ToList();
-            return tasks.Count == 0 ? 0 : tasks.Count(t => t.Done) / (double)tasks.Count;
-        }
-    }
+    public int Crews => RivalCrews ? 2 : 1;
+    public IEnumerable<Player> CrewOf(int team) => Robbers.Where(p => p.Team == team);
 
     private void Log(string message)
     {
         Events.Add(message);
         if (Events.Count > 8) Events.RemoveAt(0);
+    }
+
+    /// <summary>Sends a private message that only this player sees.</summary>
+    public void Tell(Player p, string text)
+    {
+        p.Inbox.Add(new InboxMessage(++_inboxSeq, text));
+        if (p.Inbox.Count > 6) p.Inbox.RemoveAt(0);
     }
 
     // ================================ lobby ==================================
@@ -118,17 +134,31 @@ public sealed class Match
         if (HostId == id) HostId = Players.FirstOrDefault(q => !q.IsBot && q.Connected)?.Id;
     }
 
+    public CommandResult SetRivalCrews(int requesterId, bool on)
+    {
+        if (Phase != Phase.Lobby) return CommandResult.Fail("Change the mode in the lobby.");
+        if (requesterId != HostId) return CommandResult.Fail("Only the host can change the mode.");
+        RivalCrews = on;
+        return CommandResult.Success;
+    }
+
     public CommandResult Start(int requesterId)
     {
         if (Phase != Phase.Lobby) return CommandResult.Fail("The game has already started.");
         if (requesterId != HostId) return CommandResult.Fail("Only the host can start the game.");
-        if (Players.Count < Rules.MinPlayers)
-            return CommandResult.Fail($"You need at least {Rules.MinPlayers} players. Add bots to fill the crew.");
+        int min = RivalCrews ? Rules.MinRivalPlayers : Rules.MinPlayers;
+        if (Players.Count < min)
+            return CommandResult.Fail($"You need at least {min} players{(RivalCrews ? " for Rival Crews" : "")}. Add bots to fill the crew.");
 
-        // Pick the cops at random; everyone else is a robber.
+        // Pick the cops at random; everyone else is a robber. In Rival Crews each crew gets one hidden cop.
         var shuffled = Players.OrderBy(_ => _rng.Next()).ToList();
-        int cops = Rules.CopsFor(Players.Count);
-        for (int i = 0; i < shuffled.Count; i++) shuffled[i].Role = i < cops ? Role.Cop : Role.Robber;
+        int cops = Rules.CopsFor(Players.Count, RivalCrews);
+        ArrestCooldown = Rules.ArrestCooldownByPlayers[Players.Count];
+        for (int i = 0; i < shuffled.Count; i++)
+        {
+            shuffled[i].Role = i < cops ? Role.Cop : Role.Robber;
+            shuffled[i].Team = RivalCrews ? i % 2 : 0;
+        }
 
         foreach (var p in Players)
         {
@@ -136,12 +166,23 @@ public sealed class Match
             // Cops get tasks too, so they can pretend; theirs just don't count.
             foreach (var spot in Map.Tasks.OrderBy(_ => _rng.Next()).Take(Rules.TasksPerPlayer))
                 p.Tasks.Add(new AssignedTask { Spot = spot });
-            p.Caught = p.Ejected = p.HuddleUsed = false;
+            p.Caught = p.Ejected = p.Escaped = p.HuddleUsed = p.Carrying = false;
+            p.DetainLeft = p.RescueProgress = p.HandProgress = p.DisguiseLeft = 0;
+            p.DisguiseAs = null;
+            p.HandTarget = p.CurrentDoor = null;
+            p.Scanned.Clear();
+            p.Inbox.Clear();
             p.ArrestCooldown = Rules.FirstArrestCooldown;
             p.SabotageCooldown = Rules.FirstSabotageCooldown;
+            p.SwipeCooldown = p.PlantCooldown = 0;
+            p.DisguiseCooldown = p.PowerCutCooldown = p.LockCooldown = p.WipeCooldown = Rules.FirstSabotageCooldown;
+            p.RadioCooldown = Rules.RadioCooldown / 2;
         }
         Markers.Clear();
         Events.Clear();
+        ResetHeist();
+        ResetPolice();
+        ResetEvidence();
         AlarmLeft = null;
         AlarmFix = 0;
         Outcome = null;
@@ -149,7 +190,9 @@ public sealed class Match
         Elapsed = 0;
         ArrangeAroundTable();
         Phase = Phase.Playing;
-        Log("The heist has begun. One of you is an undercover cop.");
+        Log(RivalCrews
+            ? "Two crews, one bank. Each crew has an undercover cop."
+            : "The heist has begun. One of you is an undercover cop.");
         return CommandResult.Success;
     }
 
@@ -166,9 +209,12 @@ public sealed class Match
         foreach (var p in Players)
         {
             p.Role = Role.Robber;
+            p.Team = 0;
             p.Tasks.Clear();
-            p.Caught = p.Ejected = false;
+            p.Caught = p.Ejected = p.Escaped = p.Carrying = false;
+            p.DisguiseAs = null;
         }
+        ResetPolice();
         Phase = Phase.Lobby;
         ArrangeAroundTable();
         return CommandResult.Success;
@@ -185,47 +231,18 @@ public sealed class Match
         }
     }
 
-    // =============================== playing ==================================
-
     public void SetInput(int id, PlayerInput input)
     {
         var p = Find(id);
         if (p != null && !p.IsBot) p.Input = input;
     }
 
-    /// <summary>The nearest robber the cop could arrest right now, if any.</summary>
-    public Player? ArrestTarget(Player cop) =>
-        Phase != Phase.Playing || cop.Role != Role.Cop || !cop.Alive || cop.ArrestCooldown > 0
-            ? null
-            : Players.Where(p => p.Role == Role.Robber && p.Alive && p.Position.DistanceTo(cop.Position) <= Rules.ArrestRange)
-                     .OrderBy(p => p.Position.DistanceTo(cop.Position))
-                     .FirstOrDefault();
-
-    public CommandResult Arrest(int copId)
-    {
-        var cop = Find(copId);
-        if (cop == null || cop.Role != Role.Cop) return CommandResult.Fail("Only the cop can arrest.");
-        if (Phase != Phase.Playing || !cop.Alive) return CommandResult.Fail("You can't arrest now.");
-        if (cop.ArrestCooldown > 0) return CommandResult.Fail($"Arrest is ready in {Math.Ceiling(cop.ArrestCooldown)} s.");
-        var victim = ArrestTarget(cop);
-        if (victim == null) return CommandResult.Fail("Nobody is close enough.");
-
-        victim.Caught = true;
-        victim.Input = default;
-        cop.ArrestCooldown = Rules.ArrestCooldown;
-        cop.Position = victim.Position;  // like a tackle: the cop ends up where the robber was
-        var witnesses = Players
-            .Where(p => p.Alive && p.Id != cop.Id && p.Position.DistanceTo(victim.Position) <= Rules.WitnessRange)
-            .Select(p => p.Id).ToList();
-        Markers.Add(new CaughtMarker(victim.Id, victim.Position, cop.Id, witnesses));
-        CheckWin();
-        return CommandResult.Success;
-    }
+    // =============================== meetings =================================
 
     public CaughtMarker? ReportableMarker(Player p) =>
-        Phase != Phase.Playing || !p.Alive || AlarmLeft != null
+        Phase != Phase.Playing || !p.Alive || AlarmLeft != null || Getaway != null
             ? null
-            : Markers.FirstOrDefault(m => m.Position.DistanceTo(p.Position) <= Rules.ReportRange);
+            : Markers.FirstOrDefault(m => m.Position.DistanceTo(p.Position) <= Rules.ReportRange && !(Find(m.VictimId)?.Id == p.Id));
 
     public CommandResult Report(int id)
     {
@@ -234,57 +251,55 @@ public sealed class Match
         if (AlarmLeft != null) return CommandResult.Fail("Fix the alarm first!");
         var marker = ReportableMarker(p);
         if (marker == null) return CommandResult.Fail("There is nothing to report here.");
-        StartMeeting(p, marker.VictimId);
+        StartMeeting(p, marker);
         return CommandResult.Success;
     }
 
     public bool CanHuddle(Player p) =>
-        Phase == Phase.Playing && p.Alive && !p.HuddleUsed && AlarmLeft == null &&
+        Phase == Phase.Playing && p.Alive && !p.HuddleUsed && AlarmLeft == null && Getaway == null &&
         p.Position.DistanceTo(Map.MeetingTable) <= Rules.HuddleRange;
 
     public CommandResult Huddle(int id)
     {
         var p = Find(id);
         if (p == null) return CommandResult.Fail("Unknown player.");
-        if (p.HuddleUsed) return CommandResult.Fail("You already called your huddle.");
+        if (p.HuddleUsed) return CommandResult.Fail("You already rang the bell.");
         if (!CanHuddle(p)) return CommandResult.Fail("Go to the lobby table to call a huddle.");
         p.HuddleUsed = true;
         StartMeeting(p, null);
         return CommandResult.Success;
     }
 
-    public bool CanSabotage(Player p) =>
-        Phase == Phase.Playing && p.Role == Role.Cop && p.Alive && AlarmLeft == null && p.SabotageCooldown <= 0;
-
-    /// <summary>The cop secretly tips off the police. The crew must fix the alarm panel in time.</summary>
-    public CommandResult Sabotage(int id)
+    private void StartMeeting(Player caller, CaughtMarker? marker)
     {
-        var p = Find(id);
-        if (p == null || p.Role != Role.Cop) return CommandResult.Fail("Only the cop can do that.");
-        if (!CanSabotage(p)) return CommandResult.Fail("You can't tip off the police right now.");
-        AlarmLeft = Rules.AlarmSeconds;
-        AlarmFix = 0;
-        foreach (var c in Cops) c.SabotageCooldown = Rules.SabotageCooldown;
-        Log("ALARM! Someone tipped off the police. Fix the panel in the lobby!");
-        return CommandResult.Success;
-    }
-
-    // =============================== meetings =================================
-
-    private void StartMeeting(Player caller, int? victimId)
-    {
-        Meeting = new Meeting { CallerId = caller.Id, VictimId = victimId };
+        Meeting = new Meeting
+        {
+            CallerId = caller.Id,
+            VictimId = marker?.VictimId,
+            CrimeRoom = marker != null ? Map.RoomAt(marker.Position) : null,
+        };
+        // Robbers still in cuffs are taken away; nobody can rescue them now.
+        foreach (var p in Players.Where(p => p.Detained))
+        {
+            p.DetainLeft = 0;
+            p.RescueProgress = 0;
+        }
         Markers.Clear();
+        ClearHazards();
         foreach (var p in Players)
         {
             p.Vote = null;
             p.HasVoted = false;
+            p.DisguiseAs = null;
+            p.DisguiseLeft = 0;
+            p.HandProgress = 0;
         }
+        PrepareInterrogation(Meeting);
         ArrangeAroundTable();
         Phase = Phase.Meeting;
-        Log(victimId is int v
-            ? $"{caller.Name} found {Find(v)!.Name} in handcuffs!"
-            : $"{caller.Name} called a huddle.");
+        Log(marker != null
+            ? $"{caller.Name} found {Find(marker.VictimId)!.Name} in handcuffs!"
+            : $"{caller.Name} rang the bell.");
     }
 
     public CommandResult CastVote(int id, int target)
@@ -334,8 +349,9 @@ public sealed class Match
         {
             var p = Find(e)!;
             p.Ejected = true;
+            p.Carrying = false;
             wasCop = p.Role == Role.Cop;
-            Log(wasCop ? $"{p.Name} was the undercover cop!" : $"{p.Name} was not the cop...");
+            Log(wasCop ? $"{p.Name} was an undercover cop!" : $"{p.Name} was not a cop...");
         }
         else
         {
@@ -356,14 +372,14 @@ public sealed class Match
             case Phase.Playing:
                 Elapsed += dt;
                 foreach (var bot in Players.Where(p => p.IsBot).ToList())
-                    if (_brains.TryGetValue(bot.Id, out var brain)) brain.Update(this, bot, dt);
+                    if (Phase == Phase.Playing && _brains.TryGetValue(bot.Id, out var brain)) brain.Update(this, bot, dt);
                 if (Phase != Phase.Playing) return;  // a bot may have called a meeting
                 TickPlaying(dt);
                 break;
 
             case Phase.Meeting:
-                foreach (var bot in Players.Where(p => p.IsBot && p.Alive && !p.HasVoted).ToList())
-                    if (_brains.TryGetValue(bot.Id, out var brain)) brain.UpdateMeeting(this, bot, dt);
+                foreach (var bot in Players.Where(p => p.IsBot && p.Alive).ToList())
+                    if (Phase == Phase.Meeting && _brains.TryGetValue(bot.Id, out var brain)) brain.UpdateMeeting(this, bot, dt);
                 if (Phase != Phase.Meeting) return;
                 Meeting!.TimeLeft -= dt;
                 if (Meeting.TimeLeft <= 0) EndMeeting();
@@ -383,54 +399,56 @@ public sealed class Match
 
     private void TickPlaying(double dt)
     {
-        bool fixing = false;
         foreach (var p in Players)
         {
             p.ArrestCooldown = Math.Max(0, p.ArrestCooldown - dt);
             p.SabotageCooldown = Math.Max(0, p.SabotageCooldown - dt);
-            Move(p, dt);
-
-            if (!p.Input.Use) continue;
-            if (AlarmLeft != null && p.Alive && p.Position.DistanceTo(Map.AlarmPanel) <= Rules.UseRange)
-            {
-                fixing = true;
-                continue;
-            }
-            var task = p.Tasks.FirstOrDefault(t => !t.Done && t.Spot.Position.DistanceTo(p.Position) <= Rules.UseRange);
-            if (task != null)
-            {
-                // No announcement when a task is done: it would give the cop away,
-                // because the cop's fake tasks never count.
-                task.Progress = Math.Min(task.Spot.Seconds, task.Progress + dt);
-            }
+            p.SwipeCooldown = Math.Max(0, p.SwipeCooldown - dt);
+            p.DisguiseCooldown = Math.Max(0, p.DisguiseCooldown - dt);
+            p.PowerCutCooldown = Math.Max(0, p.PowerCutCooldown - dt);
+            p.LockCooldown = Math.Max(0, p.LockCooldown - dt);
+            p.RadioCooldown = Math.Max(0, p.RadioCooldown - dt);
+            p.PlantCooldown = Math.Max(0, p.PlantCooldown - dt);
+            p.WipeCooldown = Math.Max(0, p.WipeCooldown - dt);
+            if (!p.Detained && !p.Escaped) Move(p, dt);
         }
-
-        if (AlarmLeft != null)
-        {
-            // Fixing needs someone holding the panel continuously.
-            AlarmFix = fixing ? AlarmFix + dt : 0;
-            AlarmLeft -= dt;
-            if (AlarmFix >= Rules.AlarmFixSeconds)
-            {
-                AlarmLeft = null;
-                AlarmFix = 0;
-                Log("The alarm was switched off. Phew.");
-            }
-            else if (AlarmLeft <= 0)
-            {
-                AlarmLeft = 0;
-                Finish(Role.Cop, "The police arrived before the alarm was fixed.");
-                return;
-            }
-        }
+        TickDetentions(dt);
+        TickUse(dt);
+        TickPolice(dt);
+        if (Phase != Phase.Playing) return;
+        TickEvidence(dt);
+        TickAlarm(dt);
+        if (Phase != Phase.Playing) return;
+        TickGetaway(dt);
         CheckWin();
+    }
+
+    private void TickAlarm(double dt)
+    {
+        if (AlarmLeft == null) return;
+        bool fixing = Players.Any(p => p.Alive && !p.Detained && p.Input.Use &&
+                                       p.Position.DistanceTo(Map.AlarmPanel) <= Rules.UseRange);
+        // Fixing needs someone holding the panel continuously.
+        AlarmFix = fixing ? AlarmFix + dt : 0;
+        AlarmLeft -= dt;
+        if (AlarmFix >= Rules.AlarmFixSeconds)
+        {
+            AlarmLeft = null;
+            AlarmFix = 0;
+            Log("The alarm was switched off. Phew.");
+        }
+        else if (AlarmLeft <= 0)
+        {
+            AlarmLeft = 0;
+            Finish(Role.Cop, "The police arrived before the alarm was fixed.");
+        }
     }
 
     private void Move(Player p, double dt)
     {
         var dir = p.Input.Move.Normalized();
         if (dir.Length == 0) return;
-        double step = Rules.Speed * dt;
+        double step = Rules.Speed * (p.Carrying ? Rules.CarrySpeed : 1) * dt;
         // Move along each axis separately so players slide along walls.
         p.Position = Advance(p.Position, new Vec2(dir.X * step, 0));
         p.Position = Advance(p.Position, new Vec2(0, dir.Y * step));
@@ -454,15 +472,15 @@ public sealed class Match
     private void CheckWin()
     {
         if (Phase is Phase.GameOver or Phase.Lobby) return;
-        int robbers = Robbers.Count(p => p.Alive), cops = Cops.Count(p => p.Alive);
-        if (cops == 0) Finish(Role.Robber, "The crew unmasked the undercover cop.");
-        else if (TaskProgress >= 1) Finish(Role.Robber, "The crew finished the heist and got away.");
-        else if (cops >= robbers) Finish(Role.Cop, "The cop arrested enough of the crew.");
+        int robbers = Robbers.Count(p => p.InPlay), cops = Cops.Count(p => p.Alive);
+        if (cops == 0) Finish(Role.Robber, "The crew unmasked the undercover cop" + (Cops.Count() > 1 ? "s." : "."));
+        else if (PoliceStash >= Rules.StashTarget) Finish(Role.Cop, "The cop quietly stashed away the gold.");
+        else if (cops >= robbers) Finish(Role.Cop, "The police arrested enough of the crew.");
     }
 
-    private void Finish(Role winner, string reason)
+    private void Finish(Role winner, string reason, int? team = null)
     {
-        Outcome = new Outcome(winner, reason);
+        Outcome = new Outcome(winner, reason, team);
         Phase = Phase.GameOver;
         Meeting = null;
         AlarmLeft = null;

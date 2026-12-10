@@ -109,6 +109,19 @@ public static class SocketHandler
                 "report" => m.Report(id),
                 "huddle" => m.Huddle(id),
                 "sabotage" => m.Sabotage(id),
+                "scan" => m.Scan(id),
+                "swipe" => m.Swipe(id),
+                "disguise" => m.Disguise(id),
+                "powercut" => m.PowerCut(id),
+                "lock" => m.Lock(id),
+                "radio" => m.Radio(id, msg.GetProperty("room").GetString() ?? ""),
+                "plant" => m.Plant(id),
+                "wipe" => m.Wipe(id),
+                "cctv" => Reply(conn, m.Cctv(id, out var footage), () => new { t = "cctv", frames = footage }),
+                "doorlog" => Reply(conn, m.DoorLog(id, out var lines), () => new { t = "doorlog", lines }),
+                "alibi" => m.AnswerAlibi(id, msg.GetProperty("room").GetString() ?? ""),
+                "rumor" => m.FakeRumor(id, msg.GetProperty("target").GetInt32(), msg.GetProperty("room").GetString() ?? ""),
+                "settings" => m.SetRivalCrews(id, msg.GetProperty("rival").GetBoolean()),
                 "vote" => m.CastVote(id, msg.GetProperty("target").GetInt32()),
                 "chat" => m.Chat(id, msg.GetProperty("text").GetString() ?? ""),
                 "lobby" => m.ReturnToLobby(id),
@@ -116,6 +129,13 @@ public static class SocketHandler
             };
             if (!result.Ok) Error(conn, result.Error!);
         }
+    }
+
+    /// <summary>Some commands answer only the player who asked, like a replay of the camera tapes.</summary>
+    private static CommandResult Reply(Connection conn, CommandResult result, Func<object> payload)
+    {
+        if (result.Ok) conn.Send(JsonSerializer.Serialize(payload(), RoomRegistry.Json));
+        return result;
     }
 
     private static CommandResult SetInput(Match m, int id, JsonElement msg)

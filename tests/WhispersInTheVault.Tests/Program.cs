@@ -17,11 +17,25 @@ var tests = new (string Name, Func<Task> Run)[]
     ("report and huddle start meetings, with limits", T.MeetingTriggers),
     ("voting: majority, ties and skips", T.Voting),
     ("voting out the cop wins it for the crew", T.EjectingCopWins),
-    ("finishing every task wins it for the crew", T.TasksWin),
+    ("tasks, vault, gold and the getaway win it for the crew", T.TasksWin),
     ("the alarm: fix it in time or the police come", T.Alarm),
     ("robbers never learn who the cop is", T.SecretRoles),
     ("caught robbers can still finish tasks", T.GhostsDoTasks),
     ("a player leaving mid-game is replaced by a bot", T.LeaverBecomesBot),
+    ("V2: the vault door needs two people, and a cop slows it", T.VaultNeedsTwo),
+    ("V2: carrying gold is slower and fills the van", T.GoldCarrying),
+    ("V2: the getaway fails if the crew is too slow", T.GetawayTimeout),
+    ("V2: cuffed robbers can be freed, or are taken away", T.DetentionAndRescue),
+    ("V2: dusting cuffs gives a color family; plants frame others", T.Fingerprints),
+    ("V2: a disguise fools eyes, witnesses and cameras", T.Disguise),
+    ("V2: the cop swipes gold and wins with a full stash", T.SwipeAndStash),
+    ("V2: a power cut hides people beyond the flashlight", T.PowerCut),
+    ("V2: a locked door blocks the way, then opens", T.DoorLock),
+    ("V2: radio raids cuff robbers, but the radio is heard", T.RadioRaid),
+    ("V2: CCTV and door log replay the last 30 s; wipes erase them", T.Tapes),
+    ("V2: interrogation answers are checked against the tapes", T.Interrogation),
+    ("V2: rumors come from the tapes, plus one fake from the cop", T.Rumors),
+    ("V2: Rival Crews: two crews, two cops, one winner", T.RivalCrews),
     ("bot-only games finish, and both sides can win", T.BotGames),
     ("games replay exactly from the same seed", T.Deterministic),
     ("server: create, join, add bots, start, play over WebSockets", T.ServerEndToEnd),
@@ -32,7 +46,7 @@ foreach (var (name, run) in tests)
 {
     T.Failures.Clear();
     try { await run(); }
-    catch (Exception e) { T.Failures.Add($"threw {e.GetType().Name}: {e.Message}"); }
+    catch (Exception e) { T.Failures.Add($"threw {e.GetType().Name}: {e.Message} {e.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); }
     Console.WriteLine($"{(T.Failures.Count == 0 ? "[ ok ]" : "[FAIL]")} {name}");
     foreach (var f in T.Failures) Console.WriteLine($"         {f}");
     if (T.Failures.Count > 0) failed++;
@@ -40,17 +54,17 @@ foreach (var (name, run) in tests)
 Console.WriteLine($"\n{tests.Length} tests, {failed} failed");
 return failed == 0 ? 0 : 1;
 
-static class T
+static partial class T
 {
     public static readonly List<string> Failures = new();
 
-    static void Check(bool ok, string what)
+    internal static void Check(bool ok, string what)
     {
         if (!ok) Failures.Add(what);
     }
 
     /// <summary>A started game with n humans (no bots) and known roles: player 1 is the cop.</summary>
-    static Match Game(int n = 5, int seed = 1)
+    internal static Match Game(int n = 5, int seed = 1)
     {
         var m = new Match(seed);
         for (int i = 0; i < n; i++) m.AddPlayer("P" + (i + 1));
@@ -60,7 +74,7 @@ static class T
         return m;
     }
 
-    static void Run(Match m, double seconds)
+    internal static void Run(Match m, double seconds)
     {
         for (int i = 0, n = (int)Math.Round(seconds / 0.05); i < n; i++) m.Tick(0.05);
     }
@@ -76,6 +90,17 @@ static class T
             Check(map.Fits(spot.Position, Rules.PlayerRadius) || map.IsFloor((int)spot.Position.X, (int)spot.Position.Y), $"{spot.Name} is inside a wall");
         }
         Check(map.FindPath(map.Spawn, map.AlarmPanel).Count > 0, "no path to the alarm panel");
+        var spots = new Dictionary<string, Vec2>
+        {
+            ["gold pile"] = map.GoldPile, ["van"] = map.VanDrop, ["vault console 1"] = map.VaultConsoles[0],
+            ["vault console 2"] = map.VaultConsoles[1], ["CCTV"] = map.CctvConsole, ["door log"] = map.DoorLogConsole, ["stash"] = map.Stash,
+        };
+        foreach (var (name, spot) in spots)
+            Check(map.FindPath(map.Spawn, spot).Count > 0 && map.IsFloor((int)spot.X, (int)spot.Y), $"can't reach the {name}");
+        Check(map.RoomAt(map.GoldPile) == "Vault" && map.RoomAt(map.VanDrop) == "Garage", "gold is in the vault, the van in the garage");
+        foreach (var door in map.Doors)
+            for (int x = door.X; x < door.X + door.Width; x++)
+                Check(map.IsFloor(x, door.Y), $"{door.Name} is not on a doorway");
         Check(map.RoomAt(map.Spawn) == "Lobby", "spawn should be in the lobby");
         return Task.CompletedTask;
     }
@@ -98,12 +123,12 @@ static class T
 
     public static Task RolesAndTasks()
     {
-        foreach (int n in new[] { 4, 6, 7, 10 })
+        foreach (int n in new[] { 4, 6, 7, 8, 10 })
         {
             var m = new Match(n);
             for (int i = 0; i < n; i++) m.AddPlayer("P" + i);
             Check(m.Start(m.HostId!.Value).Ok, "start failed");
-            Check(m.Cops.Count() == (n >= 7 ? 2 : 1), $"{n} players should have {(n >= 7 ? 2 : 1)} cop(s)");
+            Check(m.Cops.Count() == (n >= 8 ? 2 : 1), $"{n} players should have {(n >= 8 ? 2 : 1)} cop(s)");
             foreach (var p in m.Players)
                 Check(p.Tasks.Count == Rules.TasksPerPlayer && p.Tasks.Select(t => t.Spot.Id).Distinct().Count() == Rules.TasksPerPlayer,
                       "each player needs distinct tasks");
@@ -160,7 +185,7 @@ static class T
         var second = m.Players[2];
         second.Position = cop.Position + new Vec2(0.5, 0);
         Check(!m.Arrest(cop.Id).Ok, "cooldown must block a second arrest");
-        Run(m, Rules.ArrestCooldown + 0.1);
+        Run(m, m.ArrestCooldown + 0.1);
         second.Position = cop.Position + new Vec2(0.5, 0);
         Check(m.Arrest(cop.Id).Ok, "arrest should work again after the cooldown");
         return Task.CompletedTask;
@@ -246,16 +271,22 @@ static class T
     public static Task TasksWin()
     {
         var m = Game();
-        foreach (var t in m.Robbers.SelectMany(p => p.Tasks).Skip(1)) t.Progress = t.Spot.Seconds;
+        foreach (var t in m.Robbers.SelectMany(p => p.Tasks)) t.Progress = t.Spot.Seconds;
         Run(m, 0.1);
-        Check(m.Phase == Phase.Playing, "one task left: not won yet");
-        Check(m.TaskProgress > 0.9 && m.TaskProgress < 1, "progress should be almost full");
-        var last = m.Robbers.SelectMany(p => p.Tasks).First();
-        var owner = m.Robbers.First(p => p.Tasks.Contains(last));
-        owner.Position = last.Spot.Position;
-        m.SetInput(owner.Id, new PlayerInput { Use = true });
-        Run(m, last.Spot.Seconds + 0.2);
-        Check(m.Phase == Phase.GameOver && m.Outcome!.Winner == Role.Robber, "the crew should win");
+        Check(m.Phase == Phase.Playing && m.TaskProgress() == 1, "tasks alone don't win in V2");
+        Check(m.Getaway == null, "no getaway before the vault and the gold");
+
+        OpenVault(m);
+        var runner = m.Players[1];
+        for (int i = 0; i < m.LootTarget(0); i++) { runner.Carrying = true; DropAtVan(m, runner); }
+        Check(m.Loot(0) == m.LootTarget(0), "the van should have all the gold");
+        Run(m, 0.1);
+        Check(m.Getaway is { Left: > 0 }, "the getaway countdown should start");
+
+        var garage = m.Map.Garage;
+        foreach (var r in m.Robbers) { r.Position = new Vec2(garage.X + 3, garage.Y + 3); m.SetInput(r.Id, default); }
+        Run(m, 0.2);
+        Check(m.Phase == Phase.GameOver && m.Outcome!.Winner == Role.Robber, "the crew should get away and win");
         return Task.CompletedTask;
     }
 
@@ -303,6 +334,8 @@ static class T
         victim.Position = new Vec2(30.5, 3.5);
         cops[0].Position = new Vec2(31.5, 3.5);
         Check(m.Arrest(cops[0].Id).Ok, "arrest");
+        Check(Views.For(m, m.Players[3].Id).Players.Any(p => p.Id == victim.Id && p.Detained), "a robber in cuffs is still seen");
+        Run(m, Rules.DetainSeconds + 0.1);
         Check(Views.For(m, m.Players[3].Id).Players.All(p => p.Id != victim.Id), "the living must not see a ghost");
         Check(Views.For(m, victim.Id).Players.Count == m.Players.Count, "a ghost sees everyone");
         Check(JsonSerializer.Serialize(Views.For(m, m.Players[3].Id)).Contains("\"Cop\"") == false, "no 'Cop' anywhere in a robber's data");
@@ -335,11 +368,12 @@ static class T
         return Task.CompletedTask;
     }
 
-    static Match BotGame(int seed, int bots = 6)
+    internal static Match BotGame(int seed, int bots = 6, bool rival = false)
     {
         var m = new Match(seed);
         var host = m.AddPlayer("Host");
         for (int i = 0; i < bots - 1; i++) m.AddBot();
+        m.SetRivalCrews(host.Id, rival);
         m.Start(host.Id);
         m.RemovePlayer(host.Id);  // the host leaves too, so it is bots only
         return m;
@@ -349,19 +383,30 @@ static class T
     {
         var wins = new Dictionary<Role, int> { [Role.Cop] = 0, [Role.Robber] = 0 };
         var reasons = new HashSet<string>();
-        for (int seed = 1; seed <= 30; seed++)
+        var seen = new HashSet<string>();
+        string[] tricks = { "POLICE RAID", "freed", "lights went out", "vault door swung open", "jumped into the van", "ALARM" };
+        for (int seed = 1; seed <= 40; seed++)
         {
-            var m = BotGame(seed);
-            for (int i = 0; i < 20 * 60 * 15 && m.Phase != Phase.GameOver; i++) m.Tick(0.05);
+            bool rival = seed > 30;
+            var m = BotGame(seed, rival ? 8 : 6, rival);
+            for (int i = 0; i < 20 * 60 * 15 && m.Phase != Phase.GameOver; i++)
+            {
+                m.Tick(0.05);
+                foreach (var e in m.Events) foreach (var t in tricks) if (e.Contains(t)) seen.Add(t);
+            }
             Check(m.Phase == Phase.GameOver, $"seed {seed}: game did not end within 15 minutes");
-            if (m.Outcome != null)
+            if (m.Outcome != null && !rival)
             {
                 wins[m.Outcome.Winner]++;
                 reasons.Add(m.Outcome.Reason);
             }
+            if (m.Outcome != null && rival) reasons.Add(m.Outcome.Reason);
         }
-        Console.WriteLine($"         30 bot games: crew {wins[Role.Robber]}, cop {wins[Role.Cop]}; endings: {reasons.Count}");
+        Console.WriteLine($"         30 bot games: crew {wins[Role.Robber]}, cop {wins[Role.Cop]}; + 10 Rival Crews games; endings: {reasons.Count}");
         Check(wins[Role.Cop] > 0 && wins[Role.Robber] > 0, "both sides should be able to win");
+        Check(reasons.Contains("The crew got away with the gold!"), "bots should pull off a getaway");
+        Check(reasons.Any(r => r.StartsWith("The Gold Crew") || r.StartsWith("The Silver Crew")), "a rival crew should win");
+        foreach (var t in tricks) Check(seen.Contains(t), $"bots never did: {t}");
         return Task.CompletedTask;
     }
 
@@ -410,6 +455,10 @@ static class T
             await friend.Send(new { t = "start" });
             Check((await friend.WaitFor("error")).GetProperty("message").GetString()!.Contains("host"), "only the host can start");
             for (int i = 0; i < 3; i++) await host.Send(new { t = "addBot" });
+            await host.Send(new { t = "settings", rival = true });
+            await host.Send(new { t = "start" });
+            Check((await host.WaitFor("error")).GetProperty("message").GetString()!.Contains("Rival Crews"), "Rival Crews needs more players");
+            await host.Send(new { t = "settings", rival = false });
             await host.Send(new { t = "start" });
             var state = await host.WaitFor("state", s => s.GetProperty("s").GetProperty("phase").GetString() == "Playing");
             var s = state.GetProperty("s");
@@ -426,6 +475,11 @@ static class T
             }
             var moved = await host.WaitFor("state", x => Me(x.GetProperty("s")).GetProperty("x").GetDouble() < startX - 0.5);
             Check(moved.ValueKind == JsonValueKind.Object, "the player should move");
+
+            Check(s.GetProperty("heist").GetProperty("crews").GetArrayLength() == 1, "one crew on the scoreboard");
+            Check(s.GetProperty("actions").GetArrayLength() >= 1, "there should be action buttons");
+            await host.Send(new { t = "cctv" });
+            Check((await host.WaitFor("error")).GetProperty("message").GetString()!.Contains("camera"), "CCTV only at the screens");
 
             await host.Send(new { t = "nonsense" });
             Check((await host.WaitFor("error")).GetProperty("message").GetString() == "Unknown command.", "unknown commands are refused");
