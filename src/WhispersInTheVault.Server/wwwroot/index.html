@@ -27,9 +27,9 @@
       <details class="how">
         <summary>How to play</summary>
         <div class="how-grid">
-          <div><b class="gold">Robbers</b> finish their tasks around the bank by holding <kbd>E</kbd>. When every task is done, the crew gets away.</div>
-          <div><b class="blue">The undercover cop</b> secretly arrests robbers <kbd>Q</kbd> and tips off the police <kbd>F</kbd>. If nobody fixes the alarm in time, the police arrive.</div>
-          <div>Found someone in handcuffs? Report it <kbd>R</kbd>, or ring the bell on the lobby table <kbd>H</kbd>. Then talk, and vote out the cop.</div>
+          <div><b class="gold">Robbers</b> finish their tasks <kbd>E</kbd>, open the vault together (it needs two people at once), carry the gold to the van, then race to the Garage before time runs out.</div>
+          <div><b class="blue">The undercover cop</b> arrests <kbd>Q</kbd>, tips off the police <kbd>F</kbd>, disguises <kbd>Z</kbd>, cuts the lights <kbd>X</kbd>, locks doors <kbd>L</kbd>, radios raids <kbd>T</kbd>, swipes gold <kbd>G</kbd>, plants prints <kbd>P</kbd> and wipes tapes <kbd>B</kbd>.</div>
+          <div>Free cuffed friends by holding <kbd>E</kbd>. Dust handcuffs for prints <kbd>K</kbd>, watch the camera tapes <kbd>C</kbd>, report <kbd>R</kbd> or ring the bell <kbd>H</kbd>. In meetings, answer the interrogation and weigh the rumors.</div>
           <div>Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>. Press <kbd>V</kbd> for first person, and use the mouse to look around.</div>
         </div>
       </details>
@@ -41,6 +41,7 @@
     <div class="card lobby-card">
       <div class="code-box"><span>Room code</span><div id="roomCode"></div><small>Friends open this page and join with the code</small></div>
       <ul id="lobbyPlayers" class="plist"></ul>
+      <label class="toggle" id="rivalToggle"><input type="checkbox" id="rival"><span class="sw"></span><span><b>Rival Crews</b><small>Two crews race for one vault, each with its own hidden cop. 8+ players.</small></span></label>
       <div class="row">
         <button id="addBot" class="btn">+ Add a bot</button>
         <button id="start" class="btn primary">Start the heist</button>
@@ -51,28 +52,27 @@
 
   <!-- Game HUD -->
   <section id="game" class="hidden">
+    <div id="darkness" class="hidden"></div>
     <div id="hud">
       <div id="roleChip"></div>
       <div class="glass" id="taskPanel">
-        <div class="ptitle"><span>Heist progress</span><span id="progressPct">0%</span></div>
-        <div class="bar"><div id="progress"></div></div>
+        <div id="crews"></div>
+        <div class="ptitle"><span>Vault</span><span id="vaultPct"></span></div>
+        <div class="bar thin"><div id="vaultBar"></div></div>
+        <div id="stash" class="hidden"></div>
         <div class="ptitle" id="taskTitle">Your tasks</div>
         <ul id="tasks"></ul>
       </div>
       <div class="glass" id="mapPanel"><canvas id="minimap" width="400" height="260"></canvas></div>
       <ul id="events"></ul>
+      <div id="getaway" class="hidden"><div class="siren green"></div><div><b>GETAWAY!</b> <span id="getawayText"></span></div></div>
+      <ul id="inbox"></ul>
       <div id="alarm" class="hidden"><div class="siren"></div><div><b>ALARM!</b> <span id="alarmText"></span></div><div id="alarmFix"></div></div>
       <div id="bottomLeft">
         <div id="whereami" class="pill"></div>
         <button id="camBtn" class="pill btn-pill" title="Switch camera (V)">First person <kbd>V</kbd></button>
       </div>
-      <div id="actions">
-        <button data-act="use"><svg viewBox="0 0 24 24"><path d="M8 13V5a2 2 0 1 1 4 0v6m0-1V4a2 2 0 1 1 4 0v7m0-3a2 2 0 1 1 4 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3l-3-5a2 2 0 0 1 3-2l2 2"/></svg><span class="lbl">USE</span><kbd>E</kbd></button>
-        <button data-act="report"><svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zm13-3a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/></svg><span class="lbl">REPORT</span><kbd>R</kbd></button>
-        <button data-act="huddle"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 16a2 2 0 0 0 4 0"/></svg><span class="lbl">HUDDLE</span><kbd>H</kbd></button>
-        <button data-act="arrest" class="cop"><svg viewBox="0 0 24 24"><circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M11 12h2M7 10V6m10 4V6"/></svg><span class="lbl">ARREST</span><kbd>Q</kbd></button>
-        <button data-act="sabotage" class="cop"><svg viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 0 1 10 0v6M5 21h14v-3H5zM12 2v2m8 4-1.5 1M4 8l1.5 1"/></svg><span class="lbl">TIP OFF</span><kbd>F</kbd></button>
-      </div>
+      <div id="actions"></div>
       <div id="crosshair" class="hidden"></div>
       <div id="lookHint" class="hidden pill">Click to look around · Esc to free the mouse</div>
     </div>
@@ -95,7 +95,42 @@
             <form id="chatForm"><input id="chatInput" maxlength="140" placeholder="Say something..." autocomplete="off"><button class="btn primary">Send</button></form>
           </div>
         </div>
+        <div id="evidence">
+          <div class="glass-inner ev" id="interrogation">
+            <div class="kicker">🔦 Interrogation</div>
+            <p id="questionText">Where were you 15 seconds ago? The cameras may check.</p>
+            <div id="alibiRooms" class="chips"></div>
+          </div>
+          <div class="glass-inner ev">
+            <div class="kicker">🗣️ Rumors from the tapes</div>
+            <ul id="rumors"></ul>
+            <form id="rumorForm" class="hidden"><select id="rumorWho"></select><select id="rumorRoom"></select><button class="btn">Whisper a fake rumor</button></form>
+          </div>
+        </div>
         <button id="skip" class="btn ghost">Skip vote</button>
+      </div>
+    </div>
+
+    <div id="cctv" class="overlay hidden">
+      <div class="card wide">
+        <div class="mhead"><div><div class="kicker">Security · camera tapes</div><h2>Last 30 seconds</h2></div><div id="cctvTime" class="timer"></div></div>
+        <div class="tape"><canvas id="cctvCanvas" width="800" height="520"></canvas><div id="cctvStatic" class="hidden">TAPES WIPED</div></div>
+        <div class="row"><input id="cctvSlider" type="range" min="0" max="0" value="0"><button id="cctvPlay" class="btn">Pause</button><button class="btn ghost close">Close</button></div>
+      </div>
+    </div>
+    <div id="doorlog" class="overlay hidden">
+      <div class="card">
+        <div class="kicker">Security · door log</div><h2>Who went where</h2>
+        <ul id="doorLines" class="plist"></ul>
+        <button class="btn ghost close">Close</button>
+      </div>
+    </div>
+    <div id="radio" class="overlay hidden">
+      <div class="card">
+        <div class="kicker">📻 Police radio</div><h2>Raid which room in 15 seconds?</h2>
+        <p class="muted small">Robbers inside when the police arrive get cuffed. Anyone near you will hear the radio crackle.</p>
+        <div id="radioRooms" class="chips"></div>
+        <button class="btn ghost close">Cancel</button>
       </div>
     </div>
 

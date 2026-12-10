@@ -134,6 +134,7 @@ export class World {
 
     this.buildProps();
     this.buildStations();
+    this.buildHeist(map);
 
     // Alarm lights: two red beams that spin while the alarm rings.
     this.alarmLights = [];
@@ -223,19 +224,26 @@ export class World {
     this.plant(14.6, 1.6);
     this.lamp(20, 4, 0xffd2a1);
 
-    // Vault: a huge round vault door, stacks of gold and a strongbox.
+    // Vault: a huge round vault door on a hinge, stacks of gold and a strongbox.
+    this.vaultDoor = new THREE.Group();
+    this.vaultDoor.position.set(31.75, 0, 1.2);
+    this.scene.add(this.vaultDoor);
     const door = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.35, 40),
       new THREE.MeshStandardMaterial({ color: 0xaab4c4, metalness: 0.9, roughness: 0.25 }));
     door.rotation.x = Math.PI / 2;
-    door.position.set(33, 1.3, 1.2);
+    door.position.set(1.25, 1.3, 0);
     door.castShadow = true;
-    this.scene.add(door);
+    this.vaultDoor.add(door);
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 10, 30),
       new THREE.MeshStandardMaterial({ color: 0xffc83d, metalness: 1, roughness: 0.2 }));
-    wheel.position.set(33, 1.3, 1.42);
-    this.scene.add(wheel);
+    wheel.position.set(1.25, 1.3, 0.22);
+    this.vaultDoor.add(wheel);
     this.vaultWheel = wheel;
-    for (const [gx, gz] of [[29.4, 1.8], [37.5, 5.8], [34.6, 5.9]])
+    // A dark hole behind the door, seen when it swings open.
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(1.2, 40), new THREE.MeshBasicMaterial({ color: 0x050505 }));
+    hole.position.set(33, 1.3, 1.02);
+    this.scene.add(hole);
+    for (const [gx, gz] of [[29.4, 1.8], [37.5, 5.8]])
       for (let i = 0; i < 6; i++)
         this.box(0.45, 0.16, 0.22, 0xffc83d, gx + (i % 3) * 0.47 - 0.47, gz + Math.floor(i / 3) * 0.25, Math.floor(i / 3) * 0.16,
           { metal: 1, rough: 0.2, emissive: 0x3a2800 });
@@ -323,6 +331,184 @@ export class World {
     }
   }
 
+  // ------------------------------------------------------------ V2 props
+
+  ring(x, z, color, inner = 0.55, outer = 0.72) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 40),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    r.rotation.x = -Math.PI / 2;
+    r.position.set(x, 0.025, z);
+    this.scene.add(r);
+    return r;
+  }
+
+  buildHeist(map) {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc83d, metalness: 1, roughness: 0.2, emissive: 0x4a3200 });
+
+    // The gold pile in its time-locked cage. The cage sinks into the floor when the vault opens.
+    const gp = map.goldPile;
+    this.goldPile = new THREE.Group();
+    this.goldPile.position.set(gp.x, 0, gp.y);
+    for (let layer = 0; layer < 4; layer++)
+      for (let i = 0; i < 4 - layer; i++)
+        for (let j = 0; j < 3 - Math.min(layer, 2); j++) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.22), gold);
+          bar.position.set((i - (3 - layer) / 2) * 0.44, 0.08 + layer * 0.15, (j - (2 - Math.min(layer, 2)) / 2) * 0.26);
+          bar.castShadow = true;
+          this.goldPile.add(bar);
+        }
+    this.goldGlow = new THREE.PointLight(0xffc83d, 0, 5, 1.5);
+    this.goldGlow.position.set(0, 1.2, 0);
+    this.goldPile.add(this.goldGlow);
+    this.scene.add(this.goldPile);
+    this.cage = new THREE.Group();
+    const barMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 1, roughness: 0.3 });
+    for (let k = 0; k < 16; k++) {
+      const side = Math.floor(k / 4), t = (k % 4) / 4 - 0.375;
+      const [bx, bz] = [[t * 2, -0.9], [0.9, t * 2], [-t * 2, 0.9], [-0.9, -t * 2]][side];
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.4, 8), barMat);
+      bar.position.set(bx, 0.7, bz);
+      this.cage.add(bar);
+    }
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 1.9), barMat);
+    lid.position.y = 1.4;
+    this.cage.add(lid);
+    this.cage.position.set(gp.x, 0, gp.y);
+    this.scene.add(this.cage);
+    this.goldRing = this.ring(gp.x, gp.y, 0xffc83d, 1.0, 1.15);
+
+    // The two vault consoles: keypads that both need a hand on them at once.
+    this.consoles = map.vaultConsoles.map((c) => {
+      this.box(0.5, 1.0, 0.35, 0x2b3245, c.x, c.y + 0.2, 0, { metal: 0.7, rough: 0.3 });
+      const screen = this.box(0.42, 0.3, 0.04, 0x111111, c.x, c.y + 0.02, 0.75, { emissive: 0xff3344, glow: 1.4 });
+      return { screen, ring: this.ring(c.x, c.y, 0xffc83d) };
+    });
+
+    // The van drop behind the getaway van, with delivered bags stacked up.
+    const vd = map.vanDrop;
+    this.vanRing = this.ring(vd.x, vd.y, 0x3ddc97, 0.6, 0.8);
+    this.vanBags = [];
+    const sackMat = new THREE.MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.9 });
+    for (let i = 0; i < 12; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), sackMat);
+      b.scale.set(1.1, 0.85, 0.9);
+      b.position.set(29.6 + (i % 6) * 0.46, 0.18 + Math.floor(i / 6) * 0.3, 22.9 + (Math.floor(i / 6) % 2) * 0.1);
+      b.castShadow = true;
+      b.visible = false;
+      this.scene.add(b);
+      this.vanBags.push(b);
+    }
+
+    // Security: the CCTV screens and the door log terminal.
+    const cc = map.cctvConsole, dl = map.doorLogConsole;
+    this.cctvRing = this.ring(cc.x, cc.y, 0x36d6ff);
+    this.box(0.6, 1.05, 0.4, 0x2b3245, dl.x, dl.y - 0.55, 0, { metal: 0.7, rough: 0.3 });
+    this.box(0.5, 0.36, 0.04, 0x111111, dl.x, dl.y - 0.34, 0.9, { emissive: 0x22ff88, glow: 1.2 });
+    this.doorLogRing = this.ring(dl.x, dl.y, 0x36d6ff);
+
+    // The police stash: a loose floor panel in the Locker Room. Only the cop sees it marked.
+    const st = map.stash;
+    this.box(0.8, 0.03, 0.8, 0x3a2f22, st.x, st.y, 0);
+    this.stashRing = this.ring(st.x, st.y, 0x9b6bff);
+    this.stashRing.visible = false;
+
+    // Door gates: red laser bars that appear when the cop locks a door.
+    this.gates = new Map();
+    const laser = new THREE.MeshStandardMaterial({ color: 0xff2030, emissive: 0xff2030, emissiveIntensity: 2.2, transparent: true, opacity: 0.85 });
+    for (const d of map.doors) {
+      const g = new THREE.Group();
+      const horizontal = d.width >= d.height;
+      for (let k = 0; k < 5; k++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? d.width : 0.05, 0.05, horizontal ? 0.05 : d.height), laser);
+        bar.position.y = 0.25 + k * 0.42;
+        g.add(bar);
+      }
+      for (const e of [-0.5, 0.5]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x222833, metalness: 0.8 }));
+        post.position.set(horizontal ? e * d.width : 0, 1.1, horizontal ? 0 : e * d.height);
+        g.add(post);
+      }
+      g.position.set(d.x + d.width / 2, 0, d.y + d.height / 2);
+      g.visible = false;
+      this.scene.add(g);
+      this.gates.set(d.name, g);
+    }
+
+    // Darkness for each room, shown when the cop cuts its lights.
+    this.darkBoxes = new Map();
+    for (const r of map.rooms) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(r.width, 2.7, r.height),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.82, depthWrite: false }));
+      box.position.set(r.x + r.width / 2, 1.35, r.y + r.height / 2);
+      box.renderOrder = 5;
+      box.visible = false;
+      this.scene.add(box);
+      this.darkBoxes.set(r.name, box);
+    }
+
+    // The getaway zone: the garage floor lights up green.
+    const garage = map.rooms.find((r) => r.name === "Garage");
+    this.getawayGlow = new THREE.Mesh(new THREE.PlaneGeometry(garage.width, garage.height),
+      new THREE.MeshBasicMaterial({ color: 0x3ddc97, transparent: true, opacity: 0, depthWrite: false }));
+    this.getawayGlow.rotation.x = -Math.PI / 2;
+    this.getawayGlow.position.set(garage.x + garage.width / 2, 0.02, garage.y + garage.height / 2);
+    this.scene.add(this.getawayGlow);
+    this.getawaySign = makeLabel("GETAWAY VAN", "#3ddc97");
+    this.getawaySign.scale.set(3.4, 0.85, 1);
+    this.getawaySign.position.set(33, 3.1, 20.6);
+    this.getawaySign.visible = false;
+    this.scene.add(this.getawaySign);
+    this.vaultOpenness = 0;
+    this.lastRaid = null;
+  }
+
+  updateHeist(state, time, dt) {
+    const h = state.heist;
+    // Vault door swings open; the cage sinks; the gold starts to glow.
+    const want = h.vaultOpen ? 1 : 0;
+    this.vaultOpenness += (want - this.vaultOpenness) * Math.min(1, dt * 1.5);
+    this.vaultDoor.rotation.y = -this.vaultOpenness * 1.9;
+    this.vaultWheel.rotation.z = h.vaultOpen ? 0 : time * 0.3 + h.vaultProgress * 12;
+    this.cage.position.y = -1.45 * this.vaultOpenness;
+    this.goldGlow.intensity = h.vaultOpen ? 4 + Math.sin(time * 3) : 0;
+    this.goldRing.material.opacity = h.vaultOpen ? 0.35 + 0.25 * Math.sin(time * 4) : 0;
+    for (const c of this.consoles) {
+      c.screen.material.emissive.setHex(h.vaultOpen ? 0x16c172 : h.vaultProgress > 0 ? (Math.sin(time * 10) > 0 ? 0xffb020 : 0x7a5200) : 0xff3344);
+      c.ring.material.opacity = h.vaultOpen ? 0 : 0.35 + 0.25 * Math.sin(time * 4);
+    }
+
+    const loot = h.crews.reduce((n, c) => n + c.loot, 0);
+    this.vanBags.forEach((b, i) => (b.visible = i < loot));
+    this.vanRing.material.opacity = h.vaultOpen ? 0.4 + 0.3 * Math.sin(time * 5) : 0.15;
+
+    const cop = state.yourRole === "Cop";
+    this.stashRing.visible = cop && state.phase === "Playing";
+    this.stashRing.material.opacity = 0.4 + 0.2 * Math.sin(time * 4);
+    this.cctvRing.material.opacity = this.doorLogRing.material.opacity = 0.25 + 0.15 * Math.sin(time * 3);
+
+    const locked = new Set(state.hazards.lockedDoors);
+    for (const [name, g] of this.gates) {
+      g.visible = locked.has(name);
+      if (g.visible) g.children.forEach((b, i) => b.material && i < 5 && (b.material.opacity = 0.6 + 0.35 * Math.sin(time * 20 + i)));
+    }
+
+    const dark = new Set(state.hazards.darkRooms);
+    const meRoom = state.roomName;
+    for (const [name, box] of this.darkBoxes)
+      // From inside a dark room the flashlight overlay does the darkening instead.
+      box.visible = dark.has(name) && !(name === meRoom) && state.phase === "Playing";
+
+    if (state.hazards.raid && state.hazards.raid !== this.lastRaid) {
+      const r = this.map.rooms.find((r) => r.name === state.hazards.raid);
+      for (const dx of [-2, 2]) this.flash(new THREE.Vector3(r.x + r.width / 2 + dx, 0, r.y + r.height / 2));
+    }
+    this.lastRaid = state.hazards.raid;
+
+    const getaway = h.getawayTeam != null;
+    this.getawayGlow.material.opacity = getaway ? 0.18 + 0.12 * Math.sin(time * 6) : 0;
+    this.getawaySign.visible = getaway && this.mode !== "first";
+  }
+
   // ---------------------------------------------------------------- effects
 
   burst(pos, color) {
@@ -381,29 +567,46 @@ export class World {
 
   // ----------------------------------------------------------------- update
 
+  spawnCharacter(p) {
+    const c = new Character(p.color, p.name);
+    c.look = p.color + p.name;
+    c.pos = new THREE.Vector3(p.x, 0, p.y);
+    c.group.position.copy(c.pos);
+    this.scene.add(c.group);
+    this.characters.set(p.id, c);
+    return c;
+  }
+
   update(state, meId, dt, time) {
     this.meId = meId;
     const seen = new Set();
     for (const p of state.players) {
       seen.add(p.id);
       let c = this.characters.get(p.id);
-      if (!c) {
-        c = new Character(p.color, p.name);
-        c.pos = new THREE.Vector3(p.x, 0, p.y);
-        c.group.position.copy(c.pos);
-        this.scene.add(c.group);
-        this.characters.set(p.id, c);
+      if (c && c.look !== p.color + p.name) {
+        // A disguise (or its end): rebuild the character with the new look, with a puff of smoke.
+        this.scene.remove(c.group);
+        this.burst(c.pos, 0xbbbbcc);
+        const pos = c.pos;
+        c = null;
+        this.characters.delete(p.id);
+        c = this.spawnCharacter(p);
+        c.pos.copy(pos);
       }
+      if (!c) c = this.spawnCharacter(p);
       const target = new THREE.Vector3(p.x, 0, p.y);
       if (target.distanceTo(c.pos) > 3) c.pos.copy(target);  // teleported (meeting)
       const before = c.pos.clone();
       c.pos.lerp(target, Math.min(1, dt * 14));
       const vel = c.pos.clone().sub(before).divideScalar(Math.max(dt, 1e-3));
       c.setCop(p.role === "Cop");
-      c.setGhost(p.caught || p.ejected);
+      c.setGhost((p.caught && !p.detained) || p.ejected);
+      c.setCarrying(p.carrying);
+      c.setDetained(p.detained, p.rescue);
+      c.setTeam(state.rivalCrews ? p.team : null);
       c.animate(dt, vel.length(), vel.x, vel.z, p.working, time);
       c.group.position.copy(c.pos);
-      c.group.visible = !(this.mode === "first" && p.id === meId);
+      c.group.visible = !(this.mode === "first" && p.id === meId) && !p.escaped;
     }
     for (const [id, c] of this.characters)
       if (!seen.has(id)) {
@@ -457,7 +660,7 @@ export class World {
     this.scene.fog.color.setHex(alarm ? 0x1a0508 : 0x070a16);
     this.scene.background.copy(this.scene.fog.color);
 
-    this.vaultWheel.rotation.z = time * 0.3;
+    this.updateHeist(state, time, dt);
     this.huddleBell.material.emissive.setHex(Math.sin(time * 3) > 0.6 ? 0x991111 : 0x330000);
     if (this.leds) this.leds.forEach((l, i) => l.material.emissiveIntensity = Math.sin(time * 5 + i * 1.7) > -0.2 ? 2 : 0.1);
 

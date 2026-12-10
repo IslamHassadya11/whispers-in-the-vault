@@ -198,3 +198,73 @@ input:focus { border-color: var(--cyan); box-shadow: 0 0 0 4px #36d6ff22; }
   .mbody { grid-template-columns: 1fr; } #mapPanel, #events { display: none; } #taskPanel { width: 220px; }
   #actions button { width: 64px; height: 64px; border-radius: 18px; } #actions .lbl { font-size: 8px; } .lobby-card { margin: auto; }
 }
+
+/* ------------------------------------------------------------------ V2 */
+.toggle { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04);
+  border: 1px solid var(--line); cursor: pointer; }
+.toggle input { display: none; }
+.toggle .sw { width: 42px; height: 24px; border-radius: 99px; background: rgba(255,255,255,.15); position: relative; flex: none; transition: .2s; }
+.toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .2s; }
+.toggle input:checked + .sw { background: linear-gradient(135deg, var(--gold), var(--gold-2)); }
+.toggle input:checked + .sw::after { left: 21px; }
+.toggle input:disabled ~ * { opacity: .6; }
+.toggle small { display: block; color: var(--muted); font-size: 12px; }
+.crew { margin-bottom: 8px; }
+.crew .ptitle b { color: var(--text); }
+.crew-stats { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin: -6px 0 6px; }
+.crew-stats span b { color: var(--gold); }
+.crew.silver .bar > div { background: linear-gradient(90deg, #c8d2e6, #8fa3c8); }
+.crew.mine .ptitle span:first-child::after { content: " · you"; color: var(--gold); }
+.bar.thin { height: 6px; }
+.bar > div { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--gold), var(--green)); transition: width .3s; }
+#vaultBar { background: linear-gradient(90deg, #ff4d5e, var(--gold)) !important; }
+#vaultBar.open { background: var(--green) !important; }
+#stash { font-size: 13px; font-weight: 700; color: #c7a8ff; margin: -4px 0 10px; }
+#getaway { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px; border-radius: 16px; background: linear-gradient(135deg, #0c6b45ee, #11965fee); border: 1px solid #3ddc97;
+  box-shadow: 0 0 40px #3ddc9766; font-size: 15px; animation: pulse 1s infinite; }
+.siren.green { background: #b9ffe0; box-shadow: 0 0 18px #3ddc97; }
+#inbox { position: absolute; left: 16px; bottom: 76px; width: 330px; list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#inbox li { font-size: 14px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(135deg, #1c1440ee, #2a1d5cee);
+  border: 1px solid #9b6bff88; box-shadow: 0 8px 30px #0006; animation: whisper 6s ease-out forwards; }
+#inbox li::before { content: "🤫 "; }
+@keyframes whisper { 0% { opacity: 0; transform: translateX(-30px); } 6% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+#darkness { position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(circle at 50% 52%, transparent 0, transparent 11vmin, rgba(0,0,0,.78) 24vmin, rgba(0,0,0,.95) 45vmin); }
+#darkness.first { background: radial-gradient(circle at 50% 50%, transparent 0, transparent 14vmin, rgba(0,0,0,.85) 34vmin, #000 60vmin); }
+#actions { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 560px; }
+#actions button { width: 76px; height: 76px; border-radius: 20px; }
+#actions button.cool { position: relative; }
+#actions button .cd { position: absolute; top: 5px; right: 7px; font-size: 11px; font-weight: 900; color: #ffb3bb; }
+#actions button.blue.ready { color: #fff; background: linear-gradient(135deg, #36d6ff, #2563eb); box-shadow: 0 0 26px #36d6ff77; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 13px; font-weight: 700; color: var(--text); padding: 7px 11px; border-radius: 999px; cursor: pointer;
+  background: rgba(255,255,255,.07); border: 1px solid var(--line); }
+.chip:hover { border-color: var(--gold); }
+#evidence { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ev { padding: 10px 12px; font-size: 14px; }
+.ev p { margin: 6px 0 8px; color: var(--muted); }
+#rumors { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; color: #d8ccff; font-style: italic; }
+#rumorForm { display: flex; gap: 6px; flex-wrap: wrap; }
+#rumorForm select { font: inherit; font-size: 13px; color: var(--text); background: rgba(5,8,20,.8); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+#rumorForm .btn { padding: 6px 12px; font-size: 13px; }
+.vcard .alibi { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+.check { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 6px; margin-left: 4px; white-space: nowrap; display: inline-block; }
+.check.confirmed { background: #3ddc9733; color: #7dffc4; } .check.contradicted, .check.missing { background: #ff4d5e33; color: #ff9aa5; }
+.check.wiped, .check.unchecked { background: rgba(255,255,255,.1); color: var(--muted); }
+.vcard .teamdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+.tape { position: relative; border-radius: 14px; overflow: hidden; background: #000; }
+#cctvCanvas { display: block; width: 100%; filter: saturate(.7) contrast(1.15); }
+.tape::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 2px, transparent 2px 4px); }
+#cctvStatic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; font-weight: 900; letter-spacing: 8px; color: #ff4d5e;
+  background: repeating-radial-gradient(circle at 30% 40%, #222 0 2px, #444 2px 3px, #111 3px 5px); }
+#cctvSlider { flex: 3; accent-color: var(--gold); }
+#doorLines li { font-size: 14px; }
+#doorLines li small { margin-left: auto; color: var(--muted); }
+.reveal li.winner { border-color: var(--gold); }
+@keyframes pulse { 50% { box-shadow: 0 0 70px #3ddc97aa; } }
+#darkness.cop { background: radial-gradient(circle at 50% 50%, rgba(20,90,40,.18) 0, rgba(10,60,25,.45) 50vmin, rgba(0,20,5,.75) 80vmin);
+  mix-blend-mode: normal; }
+#darkness.cop::after { content: "NIGHT VISION"; position: absolute; top: 74px; left: 50%; transform: translateX(-50%);
+  font: 900 12px/1 ui-monospace, monospace; letter-spacing: 4px; color: #7dffa0; opacity: .8; }

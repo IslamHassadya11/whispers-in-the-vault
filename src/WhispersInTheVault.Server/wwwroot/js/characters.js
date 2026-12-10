@@ -101,9 +101,73 @@ export class Character {
     this.label.position.y = 1.62;
     this.group.add(this.label);
 
+    // V2: a sack of gold held in both arms while carrying.
+    this.goldSack = new THREE.Group();
+    const sack = mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.9 }), 0, 0, 0);
+    sack.scale.set(1.1, 0.9, 0.9);
+    this.goldSack.add(sack);
+    const coin = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 18), gold, 0, 0.17, 0);
+    this.goldSack.add(coin);
+    const dollar = makeLabel("$", "#ffc83d");
+    dollar.scale.set(0.5, 0.125, 1);
+    dollar.position.set(0, 0.42, 0);
+    this.goldSack.add(dollar);
+    this.goldSack.position.set(0, 0.6, 0.36);
+    this.goldSack.visible = false;
+    this.rig.add(this.goldSack);
+
+    // V2: handcuffs on the wrists while detained, and a ring that fills while a friend frees you.
+    this.cuffs = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 1, roughness: 0.2 });
+    for (const x of [-0.09, 0.09]) {
+      const r = mesh(new THREE.TorusGeometry(0.075, 0.022, 8, 18), steel, x, 0.42, 0.3);
+      this.cuffs.add(r);
+    }
+    this.cuffs.visible = false;
+    this.rig.add(this.cuffs);
+    this.rescueRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 40, 1, 0, 0.001),
+      new THREE.MeshBasicMaterial({ color: 0x3ddc97, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+    this.rescueRing.rotation.x = -Math.PI / 2;
+    this.rescueRing.position.y = 0.03;
+    this.group.add(this.rescueRing);
+    this.rescueFrac = -1;
+
+    // V2: team ring for Rival Crews.
+    this.teamRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.46, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffc83d, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.teamRing.rotation.x = -Math.PI / 2;
+    this.teamRing.position.y = 0.02;
+    this.teamRing.visible = false;
+    this.group.add(this.teamRing);
+
     this.phase = 0;
     this.heading = 0;
     this.ghost = false;
+    this.carrying = false;
+    this.detained = false;
+  }
+
+  setCarrying(on) {
+    this.carrying = on;
+    this.goldSack.visible = on;
+  }
+
+  setDetained(on, rescue) {
+    this.detained = on;
+    this.cuffs.visible = on;
+    const frac = on && rescue > 0 ? Math.min(1, rescue) : 0;
+    if (frac !== this.rescueFrac) {
+      this.rescueFrac = frac;
+      this.rescueRing.geometry.dispose();
+      this.rescueRing.geometry = new THREE.RingGeometry(0.5, 0.62, 40, 1, Math.PI / 2, Math.max(0.001, frac * Math.PI * 2));
+    }
+    this.rescueRing.visible = frac > 0;
+  }
+
+  /** team: null outside Rival Crews, else 0 (gold) or 1 (silver). */
+  setTeam(team) {
+    this.teamRing.visible = team != null;
+    if (team != null) this.teamRing.material.color.setHex(team === 0 ? 0xffc83d : 0xc8d2e6);
   }
 
   limb(geo, x, y) {
@@ -158,9 +222,26 @@ export class Character {
       this.armL.rotation.x = -1.25 + tap;
       this.armR.rotation.x = -1.25 - tap;
     }
+    if (this.carrying) {
+      // Hugging the gold sack: both arms forward, a heavier waddle.
+      this.armL.rotation.x = -1.05;
+      this.armR.rotation.x = -1.05;
+      this.armL.rotation.z = 0.35;
+      this.armR.rotation.z = -0.35;
+    }
     const bob = walk > 0.05 ? Math.abs(Math.sin(this.phase)) * 0.06 : Math.sin(time * 2.2) * 0.012;
     this.rig.position.y = bob + (this.ghost ? 0.25 + Math.sin(time * 2) * 0.08 : 0);
-    this.rig.rotation.z = Math.sin(this.phase) * 0.06 * walk;
+    this.rig.rotation.z = Math.sin(this.phase) * (this.carrying ? 0.12 : 0.06) * walk;
     this.bag.rotation.x = -swing * 0.3;
+    if (this.detained) {
+      // Kneeling with hands cuffed in front, rocking a little.
+      this.rig.position.y = -0.2;
+      this.rig.rotation.z = Math.sin(time * 3) * 0.04;
+      this.legL.rotation.x = this.legR.rotation.x = -1.4;
+      this.armL.rotation.x = this.armR.rotation.x = -0.6;
+      this.armL.rotation.z = 0.45;
+      this.armR.rotation.z = -0.45;
+      this.rescueRing.rotation.z = 0;
+    }
   }
 }
