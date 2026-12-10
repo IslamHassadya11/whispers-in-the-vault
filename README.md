@@ -25,6 +25,20 @@ as the git tag `v1.0`.
 |---|---|
 | ![Lobby](docs/lobby.png) | ![Game over](docs/game-over.png) |
 
+**Version 2**
+
+| Meeting with interrogation and rumors | Camera tapes replay |
+|---|---|
+| ![V2 meeting](docs/v2-meeting.png) | ![CCTV](docs/v2-cctv.png) |
+
+| The cop's abilities (Rival Crews) | Police radio, in night vision |
+|---|---|
+| ![Cop actions](docs/v2-cop-actions.png) | ![Radio](docs/v2-radio.png) |
+
+| The getaway | A raid on the open vault |
+|---|---|
+| ![Getaway](docs/v2-getaway.png) | ![Raid](docs/v2-raid.png) |
+
 ## Play it
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).

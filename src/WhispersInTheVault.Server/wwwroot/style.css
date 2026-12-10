@@ -268,3 +268,4 @@ input:focus { border-color: var(--cyan); box-shadow: 0 0 0 4px #36d6ff22; }
   mix-blend-mode: normal; }
 #darkness.cop::after { content: "NIGHT VISION"; position: absolute; top: 74px; left: 50%; transform: translateX(-50%);
   font: 900 12px/1 ui-monospace, monospace; letter-spacing: 4px; color: #7dffa0; opacity: .8; }
+#hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
