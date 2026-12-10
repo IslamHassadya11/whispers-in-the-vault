@@ -1,4 +1,4 @@
-namespace HeistCrew.Game;
+namespace WhispersInTheVault.Game;
 
 /// <summary>
 /// A computer player. Robber bots do their tasks, fix the alarm and report

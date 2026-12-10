@@ -1,4 +1,4 @@
-# Heist Crew
+# Whispers in the Vault
 
 An online multiplayer 3D game of teamwork and betrayal, built with **C#, .NET 8 and
 ASP.NET Core** on the server and **Three.js** in the browser.
@@ -8,6 +8,8 @@ safe, loading the getaway van. One of them is secretly an **undercover cop**, wh
 arrests robbers when nobody is watching and tips off the police. Robbers who find
 someone in handcuffs call a meeting, talk it over, and vote out whoever they think
 is the cop.
+
+![Home screen](docs/home.png)
 
 ![Over-the-shoulder view](docs/third-person.png)
 
@@ -24,7 +26,7 @@ is the cop.
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).
 
 ```sh
-dotnet run --project src/HeistCrew.Server
+dotnet run --project src/WhispersInTheVault.Server
 ```
 
 Open http://localhost:5000, enter a name and press **Create a room**. Friends on the
@@ -49,7 +51,7 @@ same network open the same address and join with the four-letter room code.
  ───────────────────                   ──────────────────────────
  draws the 3D world      ◄── state ──  GameLoop: ticks every room 20 times a second
  sends keys held         ── input ──►  SocketHandler: checks each command
-                                       HeistCrew.Game: rules, map, bots (no web code)
+                                       WhispersInTheVault.Game: rules, map, bots (no web code)
 ```
 
 - **The server is the referee.** The browser only reports which keys are held. Movement,
@@ -58,7 +60,7 @@ same network open the same address and join with the four-letter room code.
 - **Each player gets their own view.** `Views.For` builds what one player may see, so the
   cop's identity never reaches a robber's browser, and only caught players can see other
   ghosts. A test checks the word "Cop" never appears in a robber's data.
-- **The game logic is separate from the server.** `HeistCrew.Game` has no web code, no
+- **The game logic is separate from the server.** `WhispersInTheVault.Game` has no web code, no
   clock and no hidden randomness: everything goes through `Tick(dt)` and a seeded
   `Random`, so a whole game can be replayed exactly and tested without a network.
 - **Bots play for real.** They find their way around the bank with breadth-first search
@@ -82,7 +84,7 @@ files.
 ## Tests
 
 ```sh
-dotnet run --project tests/HeistCrew.Tests
+dotnet run --project tests/WhispersInTheVault.Tests
 ```
 
 The tests cover the map (every task reachable), wall collisions, roles and task dealing,
@@ -95,10 +97,10 @@ CI runs them on every push (`.github/workflows/ci.yml`).
 ## Project layout
 
 ```
-src/HeistCrew.Game     rules, map, match state machine, bots, per-player views
-src/HeistCrew.Server   ASP.NET Core host, WebSocket handler, rooms, game loop
+src/WhispersInTheVault.Game     rules, map, match state machine, bots, per-player views
+src/WhispersInTheVault.Server   ASP.NET Core host, WebSocket handler, rooms, game loop
   wwwroot/             browser client: Three.js scene, characters, HUD
-tests/HeistCrew.Tests  game and server tests
+tests/WhispersInTheVault.Tests  game and server tests
 ```
 
 Three.js (MIT license) is bundled in `wwwroot/vendor`, so the game needs no internet

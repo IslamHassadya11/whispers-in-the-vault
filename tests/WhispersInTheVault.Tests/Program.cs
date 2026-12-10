@@ -1,8 +1,8 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using HeistCrew.Game;
-using HeistCrew.Server;
+using WhispersInTheVault.Game;
+using WhispersInTheVault.Server;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
@@ -382,7 +382,7 @@ static class T
 
     public static async Task ServerEndToEnd()
     {
-        var app = HeistServer.Build(new[] { "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning" });
+        var app = VaultServer.Build(new[] { "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning" });
         await app.StartAsync();
         try
         {
@@ -390,7 +390,7 @@ static class T
             var ws = new Uri(address.Replace("http", "ws") + "/ws");
             using var http = new HttpClient();
             Check((await http.GetAsync(address + "/health")).IsSuccessStatusCode, "health check");
-            Check((await http.GetStringAsync(address + "/")).Contains("HEIST"), "the client page should be served");
+            Check((await http.GetStringAsync(address + "/")).Contains("WHISPERS"), "the client page should be served");
 
             using var host = new Client();
             await host.Connect(ws);

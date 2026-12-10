@@ -57,7 +57,9 @@ input:focus { border-color: var(--cyan); box-shadow: 0 0 0 4px #36d6ff22; }
 @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.97); } }
 .logo { font-weight: 900; font-size: 58px; letter-spacing: 3px; line-height: .95;
   background: linear-gradient(180deg, #fff, #c9d4ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.logo b { background: linear-gradient(135deg, var(--gold), var(--gold-2) 60%, var(--pink));
+.logo span { display: block; font-size: 20px; font-weight: 700; font-style: italic; letter-spacing: 6px; color: var(--muted);
+  -webkit-text-fill-color: var(--muted); margin: 6px 0 2px; }
+.logo b { display: block; font-size: 70px; background: linear-gradient(135deg, var(--gold), var(--gold-2) 60%, var(--pink));
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tag { margin: 0 0 4px; color: var(--muted); font-size: 15px; }
 .tag em { color: var(--blue); font-style: normal; font-weight: 700; }

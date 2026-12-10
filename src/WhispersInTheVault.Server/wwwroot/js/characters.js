@@ -1,4 +1,4 @@
-// The Heist Crew character: a round little robber with a bandit mask, a beanie
+// The Whispers in the Vault character: a round little robber with a bandit mask, a beanie
 // and a loot bag. Everything is built from simple shapes, so there are no model
 // files to load. When a cop is revealed, the beanie becomes a police cap.
 import * as THREE from "three";

@@ -5,13 +5,13 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{CD863638-671D-432F-AD70-90181AD70248}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HeistCrew.Game", "src\HeistCrew.Game\HeistCrew.Game.csproj", "{749EB932-F01A-407D-A9E9-5E953A3E0DF0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WhispersInTheVault.Game", "src\WhispersInTheVault.Game\WhispersInTheVault.Game.csproj", "{749EB932-F01A-407D-A9E9-5E953A3E0DF0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HeistCrew.Server", "src\HeistCrew.Server\HeistCrew.Server.csproj", "{AEADBD18-7CE2-4DD6-A12A-25D762A14787}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WhispersInTheVault.Server", "src\WhispersInTheVault.Server\WhispersInTheVault.Server.csproj", "{AEADBD18-7CE2-4DD6-A12A-25D762A14787}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{10AC5A28-601F-4BCE-B891-3842898FAEC6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HeistCrew.Tests", "tests\HeistCrew.Tests\HeistCrew.Tests.csproj", "{C50FFCBE-1692-4D48-A19C-7DF2CF1921F9}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WhispersInTheVault.Tests", "tests\WhispersInTheVault.Tests\WhispersInTheVault.Tests.csproj", "{C50FFCBE-1692-4D48-A19C-7DF2CF1921F9}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -1,4 +1,4 @@
-namespace HeistCrew.Game;
+namespace WhispersInTheVault.Game;
 
 /// <summary>Every tunable number of the game in one place.</summary>
 public static class Rules

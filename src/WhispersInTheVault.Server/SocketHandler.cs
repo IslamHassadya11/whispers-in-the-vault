@@ -1,9 +1,9 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using HeistCrew.Game;
+using WhispersInTheVault.Game;
 
-namespace HeistCrew.Server;
+namespace WhispersInTheVault.Server;
 
 /// <summary>
 /// Reads commands from one browser and applies them to its room.

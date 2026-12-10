@@ -1,4 +1,4 @@
-namespace HeistCrew.Game;
+namespace WhispersInTheVault.Game;
 
 public sealed record PlayerView(int Id, string Name, string Color, double X, double Y, bool IsBot,
                                 bool Caught, bool Ejected, string? Role, bool Voted, bool Working);

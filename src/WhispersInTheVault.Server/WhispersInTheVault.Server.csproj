@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <RootNamespace>HeistCrew.Server</RootNamespace>
+    <RootNamespace>WhispersInTheVault.Server</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\HeistCrew.Game\HeistCrew.Game.csproj" />
+    <ProjectReference Include="..\WhispersInTheVault.Game\WhispersInTheVault.Game.csproj" />
   </ItemGroup>
 
 </Project>

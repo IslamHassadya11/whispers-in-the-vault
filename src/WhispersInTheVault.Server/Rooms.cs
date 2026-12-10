@@ -4,9 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using HeistCrew.Game;
+using WhispersInTheVault.Game;
 
-namespace HeistCrew.Server;
+namespace WhispersInTheVault.Server;
 
 /// <summary>One browser connected over a WebSocket. Outgoing messages go through a queue,
 /// so the game loop never waits on a slow network.</summary>

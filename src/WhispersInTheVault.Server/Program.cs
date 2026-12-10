@@ -1,11 +1,11 @@
-using HeistCrew.Server;
+using WhispersInTheVault.Server;
 
-var app = HeistServer.Build(args);
+var app = VaultServer.Build(args);
 app.Run();
 
-namespace HeistCrew.Server
+namespace WhispersInTheVault.Server
 {
-    public static class HeistServer
+    public static class VaultServer
     {
         /// <summary>Builds the web app. Tests call this too, to run a real server in-process.</summary>
         public static WebApplication Build(string[] args)

@@ -1,4 +1,4 @@
-// Heist Crew client: connects to the C# server, shows the menus and the HUD,
+// Whispers in the Vault client: connects to the C# server, shows the menus and the HUD,
 // and sends which keys are held. The server decides everything else.
 import * as THREE from "three";
 import { World } from "./world.js";

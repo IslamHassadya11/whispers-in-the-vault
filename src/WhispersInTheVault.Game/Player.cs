@@ -1,4 +1,4 @@
-namespace HeistCrew.Game;
+namespace WhispersInTheVault.Game;
 
 public enum Role { Robber, Cop }
 

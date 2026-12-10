@@ -10,8 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\HeistCrew.Game\HeistCrew.Game.csproj" />
-    <ProjectReference Include="..\..\src\HeistCrew.Server\HeistCrew.Server.csproj" />
+    <ProjectReference Include="..\..\src\WhispersInTheVault.Game\WhispersInTheVault.Game.csproj" />
+    <ProjectReference Include="..\..\src\WhispersInTheVault.Server\WhispersInTheVault.Server.csproj" />
   </ItemGroup>
 
 </Project>

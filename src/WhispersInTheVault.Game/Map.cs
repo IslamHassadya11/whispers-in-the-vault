@@ -1,4 +1,4 @@
-namespace HeistCrew.Game;
+namespace WhispersInTheVault.Game;
 
 /// <summary>A position on the map, in tiles. (0, 0) is the top-left corner.</summary>
 public readonly record struct Vec2(double X, double Y)
